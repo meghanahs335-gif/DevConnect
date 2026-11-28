@@ -45,7 +45,7 @@ export function Sidebar({ onClose }: SidebarProps) {
             .from("profiles")
             .select("full_name, college")
             .eq("id", user.id)
-            .single();
+            .maybeSingle();
 
           if (data) {
             const d = data as any;

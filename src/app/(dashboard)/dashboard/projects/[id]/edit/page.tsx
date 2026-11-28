@@ -63,7 +63,7 @@ export default function EditProjectPage() {
           .from("projects")
           .select("*")
           .eq("id", projectId)
-          .single();
+          .maybeSingle();
 
         if (projErr || !project) {
           setErrorMessage("Project not found or unable to fetch.");

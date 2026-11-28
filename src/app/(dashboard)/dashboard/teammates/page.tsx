@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { MOCK_DEVELOPERS } from "@/lib/data/mockData";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +18,7 @@ import {
   X,
   UserCheck,
   Sparkles,
+  AlertCircle,
 } from "lucide-react";
 
 type ConnectionStatus = "none" | "sent_pending" | "received_pending" | "connected";
@@ -38,11 +38,13 @@ export default function DashboardTeammatesPage() {
   const [connectionMap, setConnectionMap] = useState<DevConnectionMap>({});
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadDevelopersAndConnections() {
       setLoading(true);
+      setErrorMessage(null);
       try {
         const supabase = createClient();
         const {
@@ -53,21 +55,30 @@ export default function DashboardTeammatesPage() {
           setCurrentUserId(user.id);
         }
 
-        // 1. Fetch profiles from Supabase
-        const { data: dbProfiles } = await (supabase as any)
+        // 1. Fetch real profiles from Supabase
+        const { data: dbProfiles, error: profileErr } = await (supabase as any)
           .from("profiles")
           .select("*")
           .neq("id", user?.id || "");
 
+        if (profileErr) {
+          setErrorMessage(profileErr.message);
+          setDevelopers([]);
+          setLoading(false);
+          return;
+        }
+
         // 2. Fetch connections involving current user
         const map: DevConnectionMap = {};
         if (user) {
-          const { data: connections } = await (supabase as any)
+          const { data: connections, error: connErr } = await (supabase as any)
             .from("developer_connections")
             .select("*")
             .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`);
 
-          if (connections) {
+          if (connErr) {
+            console.warn("Connection lookup warning:", connErr.message);
+          } else if (connections) {
             connections.forEach((c: any) => {
               if (c.status === "connected") {
                 const otherId = c.sender_id === user.id ? c.receiver_id : c.sender_id;
@@ -102,13 +113,14 @@ export default function DashboardTeammatesPage() {
             linkedin: p.linkedin_url,
           }));
 
-          setDevelopers([...formatted, ...MOCK_DEVELOPERS]);
+          setDevelopers(formatted);
         } else {
-          setDevelopers(MOCK_DEVELOPERS);
+          setDevelopers([]);
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("Error loading teammates:", err);
-        setDevelopers(MOCK_DEVELOPERS);
+        setErrorMessage(err.message || "Failed to load teammates from database.");
+        setDevelopers([]);
       } finally {
         setLoading(false);
       }

@@ -70,7 +70,7 @@ export default function ProjectDetailsPage() {
           .from("projects")
           .select("*, profiles(*)")
           .eq("id", projectId)
-          .single();
+          .maybeSingle();
 
         if (dbProject) {
           setProject(dbProject);

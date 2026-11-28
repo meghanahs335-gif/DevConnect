@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { MOCK_PROJECTS, CATEGORIES } from "@/lib/data/mockData";
+import { CATEGORIES } from "@/lib/data/mockData";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +15,7 @@ import {
   Briefcase,
   ArrowRight,
   ExternalLink,
+  AlertCircle,
 } from "lucide-react";
 
 function ProjectsContent() {
@@ -25,10 +26,12 @@ function ProjectsContent() {
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [projects, setProjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadProjects() {
       setLoading(true);
+      setErrorMessage(null);
       try {
         const supabase = createClient();
         const { data: dbProjects, error } = await supabase
@@ -36,8 +39,14 @@ function ProjectsContent() {
           .select("*, profiles(*), project_roles(*)")
           .order("created_at", { ascending: false });
 
+        if (error) {
+          setErrorMessage(error.message);
+          setProjects([]);
+          return;
+        }
+
         if (dbProjects && dbProjects.length > 0) {
-          // Format DB projects
+          // Format real DB projects
           const formatted = (dbProjects as any[]).map((p: any) => ({
             id: p.id,
             title: p.title,
@@ -55,14 +64,13 @@ function ProjectsContent() {
             isDb: true,
           }));
 
-          // Prepend DB projects to mock seed projects
-          setProjects([...formatted, ...MOCK_PROJECTS]);
+          setProjects(formatted);
         } else {
-          setProjects(MOCK_PROJECTS);
+          setProjects([]);
         }
-      } catch (err) {
-        // Fallback
-        setProjects(MOCK_PROJECTS);
+      } catch (err: any) {
+        setErrorMessage(err.message || "Failed to load projects from database.");
+        setProjects([]);
       } finally {
         setLoading(false);
       }
@@ -136,12 +144,43 @@ function ProjectsContent() {
         </div>
       </div>
 
-      {/* Projects Grid */}
+      {/* Database Error Banner */}
+      {errorMessage && (
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-3 text-rose-300 text-xs animate-in fade-in">
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold text-rose-200">Unable to load database projects</p>
+            <p className="text-rose-300/80 mt-0.5">{errorMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Projects Grid or Empty State */}
       {loading ? (
         <div className="py-20 text-center space-y-3">
           <div className="w-8 h-8 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-slate-400">Loading projects...</p>
+          <p className="text-xs text-slate-400">Loading projects from database...</p>
         </div>
+      ) : filteredProjects.length === 0 ? (
+        <Card className="p-12 text-center bg-navy-900/40 border-navy-800 space-y-3">
+          <Briefcase className="w-8 h-8 text-slate-600 mx-auto" />
+          <p className="text-sm text-slate-300 font-medium">No projects found</p>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            {searchQuery || selectedCategory !== "All"
+              ? "No projects match your current filters. Try adjusting your search query or category."
+              : "No projects have been posted to the database yet. Be the first to share one!"}
+          </p>
+          <div className="pt-2">
+            <Button
+              href="/dashboard/create-project"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-4 h-4" />}
+            >
+              Post a Project
+            </Button>
+          </div>
+        </Card>
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredProjects.map((project) => {
